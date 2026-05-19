@@ -1,0 +1,9 @@
+@echo off
+taskkill /IM ollama.exe /F >nul 2>&1
+
+set CUDA_VISIBLE_DEVICES=GPU-2375f5e5-309f-391b-cf91-ee41eb059b65
+set OLLAMA_CONTEXT_LENGTH=4096
+set OLLAMA_NUM_PARALLEL=1
+set OLLAMA_MAX_LOADED_MODELS=1
+
+ollama serve

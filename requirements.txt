@@ -1,0 +1,26 @@
+# AI Commentator v3.0
+# requirements.txt
+
+# Config
+PyYAML>=6.0.1
+
+# HTTP clients for VLM, LLM, and AllTalk
+requests>=2.31.0
+
+# Screen capture and image processing
+mss>=9.0.1
+opencv-python>=4.9.0.80
+numpy>=1.26.0
+Pillow>=10.0.0
+
+# Audio input/output
+sounddevice>=0.4.6
+soundfile>=0.12.1
+scipy>=1.11.0
+
+# Local STT
+vosk>=0.3.45
+
+# Optional but useful for packaging/runtime consistency
+setuptools>=68.0.0
+wheel>=0.41.0

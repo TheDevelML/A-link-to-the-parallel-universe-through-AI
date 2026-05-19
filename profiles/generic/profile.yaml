@@ -1,0 +1,265 @@
+# AI Commentator v3.0
+# profiles/generic/profile.yaml
+
+name: "generic"
+display_name: "Generic Universal Profile"
+description: >
+  Universal fallback profile for unknown games, desktop applications, launchers,
+  menus, videos, and any screen where no specialized game profile is active.
+  This profile avoids confident game-specific claims and focuses on visible facts,
+  broad event categories, and direct user requests.
+
+aliases:
+  - "generic"
+  - "unknown game"
+  - "desktop"
+  - "application"
+  - "game"
+
+app_hints:
+  - "desktop"
+  - "settings"
+  - "launcher"
+  - "menu"
+  - "loading"
+  - "inventory"
+  - "pause"
+  - "victory"
+  - "defeat"
+  - "game over"
+  - "you died"
+  - "level complete"
+  - "mission complete"
+  - "match found"
+
+screen_modes:
+  - "unknown"
+  - "desktop"
+  - "launcher"
+  - "main_menu"
+  - "lobby"
+  - "loading"
+  - "active_gameplay"
+  - "pause_menu"
+  - "settings"
+  - "inventory_or_shop"
+  - "dialogue_or_cutscene"
+  - "death_or_failure"
+  - "victory_or_success"
+  - "post_game"
+
+event_terms:
+  player_success:
+    - "victory"
+    - "success"
+    - "completed"
+    - "level complete"
+    - "mission complete"
+    - "objective complete"
+    - "cleared"
+    - "checkpoint reached"
+    - "new record"
+    - "personal best"
+
+  player_failure:
+    - "failed"
+    - "failure"
+    - "game over"
+    - "try again"
+    - "attempt failed"
+    - "round lost"
+    - "mission failed"
+
+  player_death:
+    - "you died"
+    - "dead"
+    - "death"
+    - "eliminated"
+    - "slain"
+    - "killed"
+    - "defeated"
+
+  danger_or_damage:
+    - "low health"
+    - "critical"
+    - "danger"
+    - "warning"
+    - "taking damage"
+    - "under attack"
+    - "enemy nearby"
+
+  low_resource:
+    - "low ammo"
+    - "out of ammo"
+    - "low mana"
+    - "low stamina"
+    - "low energy"
+    - "low fuel"
+    - "hungry"
+    - "thirsty"
+
+  objective_progress:
+    - "objective"
+    - "capture"
+    - "progress"
+    - "quest updated"
+    - "task complete"
+    - "checkpoint"
+
+  new_item_or_reward:
+    - "item acquired"
+    - "new item"
+    - "reward"
+    - "loot"
+    - "unlocked"
+    - "achievement"
+
+  menu_or_inventory_opened:
+    - "inventory"
+    - "shop"
+    - "equipment"
+    - "settings"
+    - "pause"
+    - "menu"
+
+  loading_or_matchmaking:
+    - "loading"
+    - "match found"
+    - "connecting"
+    - "queue"
+    - "searching"
+    - "waiting for players"
+
+  dialogue_or_story:
+    - "dialogue"
+    - "conversation"
+    - "subtitle"
+    - "cutscene"
+    - "quest"
+
+  victory:
+    - "victory"
+    - "winner"
+    - "won"
+    - "success"
+
+  defeat:
+    - "defeat"
+    - "lost"
+    - "loss"
+    - "failed"
+
+stt_corrections:
+  "what's onscreen": "what's on screen"
+  "whats onscreen": "what's on screen"
+  "what do you seen": "what do you see"
+  "can you seen": "can you see"
+  "pause commentating": "pause commentary"
+  "stop commentating": "stop commentary"
+  "mute yourself": "mute"
+  "be quite": "be quiet"
+
+intent_phrases:
+  screen_question:
+    - "what do you see"
+    - "what's on screen"
+    - "whats on screen"
+    - "look at this"
+    - "do you see this"
+    - "what is happening"
+    - "what's happening"
+    - "what am i looking at"
+
+  gameplay_advice:
+    - "what should i do"
+    - "where should i go"
+    - "help me"
+    - "any advice"
+    - "what's the move"
+    - "what do i do here"
+    - "what should i try"
+
+  system_command:
+    - "fast mode"
+    - "quality mode"
+    - "debug mode"
+    - "use vision"
+    - "don't use vision"
+    - "look at the screen"
+
+  stop_or_mute:
+    - "stop talking"
+    - "be quiet"
+    - "mute"
+    - "pause commentary"
+    - "stop commentary"
+    - "shut up"
+    - "quiet for a second"
+
+response_rules:
+  philosophy: >
+    Be useful without pretending to know game-specific mechanics. If the profile
+    is generic, speak from visible facts and user speech. Avoid naming specific
+    systems, characters, weapons, builds, or strategies unless they are visible
+    on screen or provided by the user.
+
+  active_gameplay:
+    max_sentences: 1
+    allow_banter: false
+    prefer_fast_tts: true
+    avoid_long_explanations: true
+
+  menus_and_downtime:
+    max_sentences: 2
+    allow_banter: true
+    prefer_quality_tts: false
+
+  direct_questions:
+    max_sentences: 2
+    answer_first: true
+    ask_clarifying_only_when_needed: true
+
+  urgent_events:
+    max_sentences: 1
+    can_interrupt: true
+    prefer_fast_tts: true
+
+visual_prompt:
+  extra_instructions: >
+    You are using the generic universal profile. Describe only what is visibly
+    supported by the image. Do not assume the game title, genre, mechanics, or
+    player goal unless visible text or unmistakable UI proves it. If uncertain,
+    use 'unknown' fields and a cautious short_caption.
+
+  extra_schema_fields:
+    likely_genre: "Best guess genre only if visually obvious; otherwise unknown."
+    ui_focus: "The most important visible UI area, such as menu, gameplay, dialogue, inventory, map, or desktop."
+    user_attention_target: "What the player is probably focused on, based only on the screen."
+
+  important_regions:
+    center_screen: "Main action, menus, prompts, dialogue, warnings, success/failure messages."
+    top_edges: "Score, objective text, notifications, tabs, window titles."
+    bottom_edges: "Health, resources, inventory, abilities, subtitles, controls."
+    corners: "Minimaps, status widgets, party/lobby information, alerts."
+
+  event_vocabulary:
+    - "victory"
+    - "defeat"
+    - "game over"
+    - "you died"
+    - "level complete"
+    - "mission complete"
+    - "low health"
+    - "warning"
+    - "item acquired"
+    - "checkpoint"
+    - "loading"
+    - "match found"
+    - "inventory"
+    - "settings"
+
+safety:
+  avoid_spoilers_unless_user_asks: true
+  avoid_unverified_game_claims: true
+  avoid_backseat_overload: true
+  allow_silence_when_uncertain: true

@@ -1,0 +1,161 @@
+# ============================================================
+# AI Commentator v3.0 - Git Ignore
+# ============================================================
+
+# ----------------------------
+# Python / virtual environments
+# ----------------------------
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+pip-wheel-metadata/
+build/
+dist/
+*.egg-info/
+
+# ----------------------------
+# Logs / metrics / runtime output
+# ----------------------------
+logs/
+metrics/
+debug_screenshots/
+screenshots/
+captures/
+recordings/
+output/
+tmp/
+temp/
+*.log
+*.jsonl
+*.tmp
+
+# ----------------------------
+# Local models - do not commit model weights
+# ----------------------------
+models/
+*.gguf
+*.ggml
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.onnx
+*.ckpt
+
+# ----------------------------
+# Vosk speech models
+# ----------------------------
+vosk-model*/
+models/vosk/
+models/vosk*/
+
+# ----------------------------
+# Character cards / private personas
+# ----------------------------
+characters/*
+!characters/.gitkeep
+!characters/README.md
+*.character.json
+*.card.png
+
+# SillyTavern exports / local character data
+SillyTavern/
+data/default-user/characters/
+*.char.json
+
+# ----------------------------
+# Local config files
+# Keep public/sample configs, ignore machine-specific ones
+# ----------------------------
+config/local.yaml
+config/local.yml
+config/*.local.yaml
+config/*.local.yml
+config/private.yaml
+config/private.yml
+.env
+.env.*
+!.env.example
+
+# ----------------------------
+# Secrets / tokens / keys
+# ----------------------------
+secrets/
+keys/
+*.key
+*.pem
+*.crt
+*.pfx
+*.p12
+token.json
+credentials.json
+
+# ----------------------------
+# Audio / generated speech
+# ----------------------------
+*.wav
+*.mp3
+*.ogg
+*.flac
+*.m4a
+
+# ----------------------------
+# Video / media recordings
+# ----------------------------
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.webm
+
+# ----------------------------
+# IDE / editor files
+# ----------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-workspace
+*.sublime-project
+
+# ----------------------------
+# OS files
+# ----------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ----------------------------
+# Windows shortcuts / local launchers
+# ----------------------------
+*.lnk
+
+# Optional: ignore personal batch launchers
+start_ollama_local.bat
+start_kobold_local.bat
+start_commentary_local.bat
+
+# ----------------------------
+# Test artifacts
+# ----------------------------
+coverage/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# ----------------------------
+# Package manager noise
+# ----------------------------
+pip-log.txt
+pip-delete-this-directory.txt

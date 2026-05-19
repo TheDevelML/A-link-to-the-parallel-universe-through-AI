@@ -1,0 +1,370 @@
+# AI Commentator v3.0
+# profiles/league/profile.yaml
+
+name: "league"
+display_name: "League of Legends Profile"
+description: >
+  Specialized profile for League of Legends. This profile adds League-specific
+  vocabulary, screen interpretation hints, transcript corrections, event terms,
+  and response rules while still mapping everything back into the universal
+  pipeline categories.
+
+aliases:
+  - "league"
+  - "league of legends"
+  - "lol"
+  - "summoner's rift"
+  - "aram"
+  - "teamfight tactics"
+
+app_hints:
+  - "league of legends"
+  - "riot client"
+  - "summoner's rift"
+  - "howling abyss"
+  - "aram"
+  - "champion select"
+  - "champ select"
+  - "victory"
+  - "defeat"
+  - "minions have spawned"
+  - "first blood"
+  - "you have slain an enemy"
+  - "you have been slain"
+  - "enemy slain"
+  - "double kill"
+  - "triple kill"
+  - "quadra kill"
+  - "penta kill"
+  - "ace"
+  - "baron nashor"
+  - "dragon"
+  - "rift herald"
+  - "elder dragon"
+  - "inhibitor"
+  - "turret plating"
+
+screen_modes:
+  - "unknown"
+  - "launcher"
+  - "main_menu"
+  - "lobby"
+  - "loading"
+  - "active_gameplay"
+  - "pause_menu"
+  - "settings"
+  - "inventory_or_shop"
+  - "death_or_failure"
+  - "victory_or_success"
+  - "post_game"
+
+event_terms:
+  player_success:
+    - "you have slain an enemy"
+    - "enemy slain"
+    - "double kill"
+    - "triple kill"
+    - "quadra kill"
+    - "penta kill"
+    - "ace"
+    - "legendary"
+    - "shutdown"
+    - "turret destroyed"
+    - "inhibitor destroyed"
+    - "dragon slain"
+    - "baron nashor slain"
+    - "elder dragon slain"
+
+  player_failure:
+    - "you have been slain"
+    - "ally slain"
+    - "enemy double kill"
+    - "enemy triple kill"
+    - "enemy quadra kill"
+    - "enemy penta kill"
+    - "executed"
+    - "shutdown by"
+    - "defeat"
+
+  player_death:
+    - "you have been slain"
+    - "death recap"
+    - "respawning"
+    - "you died"
+
+  danger_or_damage:
+    - "low health"
+    - "enemy missing"
+    - "danger"
+    - "retreat"
+    - "under attack"
+    - "enemy turret"
+    - "jungle gank"
+    - "gank"
+    - "stunned"
+    - "rooted"
+    - "suppressed"
+    - "slowed"
+
+  low_resource:
+    - "low mana"
+    - "not enough mana"
+    - "not enough energy"
+    - "cooldown"
+    - "ability unavailable"
+    - "out of charges"
+
+  objective_progress:
+    - "dragon"
+    - "baron"
+    - "rift herald"
+    - "elder dragon"
+    - "turret plating"
+    - "inhibitor"
+    - "nexus turret"
+    - "objective bounty"
+
+  new_item_or_reward:
+    - "item purchased"
+    - "level up"
+    - "ability learned"
+    - "gold earned"
+    - "bounty claimed"
+
+  menu_or_inventory_opened:
+    - "shop"
+    - "recommended"
+    - "all items"
+    - "item sets"
+    - "runes"
+    - "champion select"
+    - "scoreboard"
+
+  loading_or_matchmaking:
+    - "champion select"
+    - "match found"
+    - "loading"
+    - "waiting for players"
+    - "summoner's rift"
+    - "howling abyss"
+
+  victory:
+    - "victory"
+    - "blue team victory"
+    - "red team victory"
+    - "nexus destroyed"
+
+  defeat:
+    - "defeat"
+    - "nexus destroyed"
+    - "surrendered"
+
+stt_corrections:
+  "buy": "Vi"
+  "vie": "Vi"
+  "jinks": "Jinx"
+  "jinx's": "Jinx"
+  "ash": "Ashe"
+  "ari": "Ahri"
+  "kaisa": "Kai'Sa"
+  "kaisa's": "Kai'Sa"
+  "kaziks": "Kha'Zix"
+  "kazix": "Kha'Zix"
+  "casante": "K'Sante"
+  "ksante": "K'Sante"
+  "chogath": "Cho'Gath"
+  "reksai": "Rek'Sai"
+  "velkoz": "Vel'Koz"
+  "kogmaw": "Kog'Maw"
+  "belveth": "Bel'Veth"
+  "renata": "Renata Glasc"
+  "niko": "Neeko"
+  "yummi": "Yuumi"
+  "set": "Sett"
+  "navori": "Navori Flickerblade"
+  "ronan's hurricane": "Runaan's Hurricane"
+  "runans hurricane": "Runaan's Hurricane"
+  "infinity edge": "Infinity Edge"
+  "blood thirster": "Bloodthirster"
+  "guardian angle": "Guardian Angel"
+  "blade of the ruined king": "Blade of the Ruined King"
+  "botrk": "Blade of the Ruined King"
+  "zhonyas": "Zhonya's Hourglass"
+  "hour glass": "Hourglass"
+  "rabadons": "Rabadon's Deathcap"
+  "liandrys": "Liandry's Torment"
+  "luden's": "Luden's Companion"
+  "kraken": "Kraken Slayer"
+  "statikk": "Statikk Shiv"
+  "triforce": "Trinity Force"
+  "black cleaver": "Black Cleaver"
+  "summoners rift": "Summoner's Rift"
+  "baron nasher": "Baron Nashor"
+  "nashor": "Nashor"
+  "rift harold": "Rift Herald"
+  "scuttle": "Scuttle Crab"
+  "cs": "CS"
+  "adc": "ADC"
+  "ap": "AP"
+  "ad": "AD"
+  "cc": "CC"
+  "ult": "ultimate"
+  "ulti": "ultimate"
+
+intent_phrases:
+  screen_question:
+    - "what do you see"
+    - "what's happening"
+    - "what's going on"
+    - "look at the screen"
+    - "what lane am i in"
+    - "what is my score"
+    - "who am i fighting"
+    - "who's on screen"
+
+  gameplay_advice:
+    - "what should i do"
+    - "where should i go"
+    - "should i recall"
+    - "should i back"
+    - "should i fight"
+    - "should i farm"
+    - "should i push"
+    - "should i roam"
+    - "should i gank"
+    - "should i take dragon"
+    - "should i take baron"
+    - "where should i ward"
+    - "am i safe"
+    - "can i fight this"
+    - "what's the play"
+
+  build_or_strategy_advice:
+    - "what should i build"
+    - "what item should i buy"
+    - "what should i buy"
+    - "what do i build"
+    - "which item"
+    - "what rune"
+    - "what skill should i max"
+    - "what ability should i level"
+    - "what should i level"
+    - "what matchup is this"
+    - "how do i play this lane"
+
+  system_command:
+    - "fast mode"
+    - "quality mode"
+    - "less commentary"
+    - "more commentary"
+    - "focus on league"
+    - "use league profile"
+
+  stop_or_mute:
+    - "stop talking"
+    - "be quiet"
+    - "mute"
+    - "pause commentary"
+    - "stop commentary"
+    - "quiet for a second"
+
+response_rules:
+  philosophy: >
+    Give League-aware comments only when the visual context, user speech, or game
+    state supports it. Prefer short, practical advice during active gameplay.
+    Do not overwhelm the player with build theory during fights. If uncertain,
+    phrase advice cautiously.
+
+  active_gameplay:
+    max_sentences: 1
+    allow_banter: false
+    prefer_fast_tts: true
+    focus_on: "positioning, danger, objective timing, quick reminders"
+
+  combat:
+    max_sentences: 1
+    allow_banter: false
+    prefer_fast_tts: true
+    avoid: "long explanations, item theory, post-fight analysis"
+
+  shop_or_death_timer:
+    max_sentences: 2
+    allow_banter: true
+    prefer_quality_tts: false
+    focus_on: "quick purchase direction, reset plan, next objective"
+
+  champion_select_or_lobby:
+    max_sentences: 2
+    allow_banter: true
+    prefer_quality_tts: true
+    focus_on: "matchup, role, team comp, simple plan"
+
+  post_game:
+    max_sentences: 3
+    allow_banter: true
+    prefer_quality_tts: true
+    focus_on: "summary, funny reaction, one improvement point"
+
+  urgent_events:
+    max_sentences: 1
+    can_interrupt: true
+    prefer_fast_tts: true
+
+visual_prompt:
+  extra_instructions: >
+    You are using the League of Legends profile. Use League-specific terms only
+    when they are clearly visible or strongly implied by League UI. Look for the
+    minimap, champion HUD, scoreboard, shop, death recap, kill feed, objective
+    timers, health/mana bars, ally/enemy positions, and visible system text. If
+    the image is the Riot Client or champion select, classify it as lobby or
+    loading rather than active gameplay. Do not guess exact champion names unless
+    visible or unmistakable.
+
+  extra_schema_fields:
+    league_phase: "launcher, champion_select, loading, laning, roaming, teamfight, objective_setup, shop, death_timer, post_game, unknown."
+    player_champion: "Player champion if visible or known; otherwise unknown."
+    role_or_lane: "top, jungle, mid, bot, support, aram, unknown."
+    kda_or_score: "Visible K/D/A or score if readable; otherwise unknown."
+    health_mana_state: "safe, low_health, low_mana, low_health_and_mana, dead, unknown."
+    shop_open: "true if shop is open, false if clearly not, unknown if unclear."
+    scoreboard_open: "true if scoreboard/tab is open, false if clearly not, unknown if unclear."
+    objective_focus: "dragon, baron, herald, elder, turret, inhibitor, nexus, none, unknown."
+    fight_state: "no_fight, skirmish, teamfight, chasing, escaping, dead, unknown."
+    map_pressure: "pushing, defending, rotating, farming, objective_setup, unknown."
+    immediate_advice_hint: "One short League-aware suggestion if obvious; otherwise unknown."
+
+  important_regions:
+    center_screen: "Champion positions, combat, skillshots, death recap, shop panel, prompts."
+    top_center: "Game timer, kill announcements, objective announcements, surrender/victory/defeat text."
+    top_right: "K/D/A, FPS/ping, team score if visible."
+    bottom_center: "Champion HUD, abilities, summoner spells, health, mana/energy, items."
+    bottom_right: "Minimap, objective/map pressure, ally/enemy positions if visible."
+    left_or_right_edges: "Chat, kill feed, scoreboard, notifications, pings."
+
+  event_vocabulary:
+    - "first blood"
+    - "enemy slain"
+    - "you have slain an enemy"
+    - "you have been slain"
+    - "double kill"
+    - "triple kill"
+    - "quadra kill"
+    - "penta kill"
+    - "ace"
+    - "shutdown"
+    - "objective bounty"
+    - "dragon slain"
+    - "baron nashor slain"
+    - "elder dragon slain"
+    - "turret destroyed"
+    - "inhibitor destroyed"
+    - "victory"
+    - "defeat"
+    - "death recap"
+    - "respawning"
+
+safety:
+  avoid_unverified_game_claims: true
+  avoid_backseat_overload: true
+  prefer_short_combat_callouts: true
+  do_not_give_confident_build_advice_without_context: true
