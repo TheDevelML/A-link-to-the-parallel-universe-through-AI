@@ -276,13 +276,13 @@ response_rules:
     phrase advice cautiously.
 
   active_gameplay:
-    max_sentences: 1
+    max_sentences: 2
     allow_banter: false
     prefer_fast_tts: true
     focus_on: "positioning, danger, objective timing, quick reminders"
 
   combat:
-    max_sentences: 1
+    max_sentences: 2
     allow_banter: false
     prefer_fast_tts: true
     avoid: "long explanations, item theory, post-fight analysis"
@@ -306,7 +306,7 @@ response_rules:
     focus_on: "summary, funny reaction, one improvement point"
 
   urgent_events:
-    max_sentences: 1
+    max_sentences: 2
     can_interrupt: true
     prefer_fast_tts: true
 

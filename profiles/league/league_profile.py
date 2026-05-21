@@ -312,7 +312,7 @@ class LeagueProfile(BaseProfile):
             if any(term in text for term in terms):
                 return mode
 
-        if "league" in text or "minions" in text or "dragon" in text or "baron" in text:
+        if any(term in text for term in ("league", "minions", "dragon", "baron", "turret", "inhibitor", "summoner", "health mana", "ability cooldown", "kda")):
             return ScreenMode.ACTIVE_GAMEPLAY.value
 
         return ScreenMode.UNKNOWN.value
@@ -349,7 +349,7 @@ class LeagueProfile(BaseProfile):
                 needs_fresh_vision=base.needs_fresh_vision,
                 needs_profile_knowledge=True,
                 allow_banter=False,
-                max_sentences=1,
+                max_sentences=2,
                 reason="League combat/teamfight should stay short",
             )
 
@@ -361,7 +361,7 @@ class LeagueProfile(BaseProfile):
                 needs_fresh_vision=False,
                 needs_profile_knowledge=True,
                 allow_banter=True,
-                max_sentences=1,
+                max_sentences=2,
                 reason="League major negative event",
             )
 
@@ -373,7 +373,7 @@ class LeagueProfile(BaseProfile):
                 needs_fresh_vision=False,
                 needs_profile_knowledge=True,
                 allow_banter=True,
-                max_sentences=1,
+                max_sentences=2,
                 reason="League major positive event",
             )
 
@@ -409,7 +409,7 @@ class LeagueProfile(BaseProfile):
                 needs_fresh_vision=False,
                 needs_profile_knowledge=True,
                 allow_banter=False,
-                max_sentences=1,
+                max_sentences=2,
                 reason="League low health/death state",
             )
 
@@ -433,7 +433,7 @@ class LeagueProfile(BaseProfile):
                 needs_fresh_vision=False,
                 needs_profile_knowledge=True,
                 allow_banter=False,
-                max_sentences=1,
+                max_sentences=2,
                 reason="League active gameplay concise default",
             )
 
@@ -523,9 +523,12 @@ def _context_text(context: Dict[str, Any]) -> str:
     elif visible_text:
         parts.append(str(visible_text))
 
-    profile_fields = context.get("profile_fields")
-    if isinstance(profile_fields, dict):
-        parts.extend(str(value) for value in profile_fields.values())
+    for nested_key in ("profile_fields", "visual_context", "latest_visual_state", "raw", "raw_visual"):
+        nested = context.get(nested_key)
+        if isinstance(nested, dict):
+            parts.extend(_flatten_text_values(nested, limit=120))
+        elif nested:
+            parts.append(str(nested))
 
     recent_game_events = context.get("recent_game_events")
     if isinstance(recent_game_events, list):
@@ -533,6 +536,20 @@ def _context_text(context: Dict[str, Any]) -> str:
             parts.append(str(event))
 
     return _normalize_text("\n".join(parts))
+
+
+def _flatten_text_values(value: Any, limit: int = 120) -> List[str]:
+    parts: List[str] = []
+    stack: List[Any] = [value]
+    while stack and len(parts) < limit:
+        item = stack.pop()
+        if isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, (list, tuple, set)):
+            stack.extend(item)
+        elif item not in (None, ""):
+            parts.append(str(item))
+    return parts
 
 
 def _visual_text(visual_state: Dict[str, Any]) -> str:

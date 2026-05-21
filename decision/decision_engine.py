@@ -44,6 +44,30 @@ class DecisionSettings:
     normal_response_cooldown_seconds: float = 2.0
     urgent_reaction_cooldown_seconds: float = 1.0
 
+    # Background VLM should update awareness; it should not force speech unless
+    # the event is actually worth interrupting gameplay for.
+    auto_react_to_game_events: bool = True
+    auto_react_event_categories: tuple[str, ...] = (
+        "player_success",
+        "player_failure",
+        "player_death",
+        "danger_or_damage",
+        "low_resource",
+        "objective_progress",
+        "victory",
+        "defeat",
+    )
+    drop_game_event_categories: tuple[str, ...] = (
+        "none",
+        "loading_or_matchmaking",
+        "menu_or_inventory_opened",
+        "dialogue_or_story",
+        "level_or_area_transition",
+        "unknown_notable_change",
+    )
+    ignore_tooling_visual_events: bool = True
+    game_event_reaction_cooldown_seconds: float = 12.0
+
 
 @dataclass(frozen=True)
 class ResponseDecision:
@@ -89,6 +113,7 @@ class DecisionEngine:
         self.last_idle_banter_at = 0.0
         self.last_normal_response_at = 0.0
         self.last_urgent_reaction_at = 0.0
+        self.last_game_event_reaction_at = 0.0
 
         # Intent may arrive before a fresh VLM call completes. If the intent needs
         # vision and cache is stale, store a pending decision until visual state
@@ -182,6 +207,17 @@ class DecisionEngine:
         reason = str(getattr(profile_guidance, "reason", "profile_guidance"))
 
         if event.event_type == EventType.GAME_EVENT_DETECTED:
+            auto_react_ok, auto_react_reason = self._should_auto_react_to_game_event(event, context)
+            if not auto_react_ok:
+                return ResponseDecision(
+                    should_request_reply=False,
+                    reason="game_event_detected",
+                    priority=base_priority,
+                    response_mode="reaction",
+                    prompt_context=context,
+                    drop_reason=auto_react_reason,
+                )
+
             base_priority = max_priority(base_priority, event.priority)
             response_mode = "reaction"
             should_respond = True
@@ -348,6 +384,30 @@ class DecisionEngine:
                 self._log_exception("DECISION", "Profile response guidance failed", error)
         return _FallbackGuidance()
 
+    def _should_auto_react_to_game_event(self, event: PipelineEvent, context: Dict[str, Any]) -> tuple[bool, str]:
+        if not self.settings.auto_react_to_game_events:
+            return False, "auto_game_event_reactions_disabled"
+
+        category = _event_category(event, context)
+        if not category:
+            category = "none"
+
+        if self.settings.ignore_tooling_visual_events and _looks_like_tooling_event(event, context):
+            return False, "tooling_or_terminal_visual_event"
+
+        if category in self.settings.drop_game_event_categories:
+            return False, f"game_event_category_suppressed:{category}"
+
+        if category not in self.settings.auto_react_event_categories:
+            return False, f"game_event_category_not_autoreact:{category}"
+
+        now = time.time()
+        if now - self.last_game_event_reaction_at < self.settings.game_event_reaction_cooldown_seconds:
+            return False, "game_event_reaction_cooldown"
+
+        self.last_game_event_reaction_at = now
+        return True, "game_event_allowed"
+
     def _cooldown_drop_reason(self, priority: Priority) -> str:
         now = time.time()
         if priority == Priority.IDLE_BANTER:
@@ -424,6 +484,60 @@ def _priority_from_config_value(value: Any, default: Priority) -> Priority:
         return Priority.__members__.get(text, default)
 
 
+
+def _event_category(event: PipelineEvent, context: Dict[str, Any]) -> str:
+    payload = event.payload if isinstance(event.payload, dict) else {}
+    category = (
+        payload.get("event_category")
+        or payload.get("notable_event")
+        or context.get("notable_event")
+        or "none"
+    )
+    return str(category or "none").strip().lower()
+
+
+def _looks_like_tooling_event(event: PipelineEvent, context: Dict[str, Any]) -> bool:
+    text_parts = []
+
+    def collect(value: Any) -> None:
+        if isinstance(value, dict):
+            for item in value.values():
+                collect(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                collect(item)
+        elif value is not None:
+            text_parts.append(str(value))
+
+    collect(event.payload)
+    collect(context.get("visible_text"))
+    collect(context.get("short_caption"))
+    collect(context.get("game_event_description"))
+    collect(context.get("visual_context"))
+
+    haystack = " ".join(text_parts).lower()
+    tooling_terms = (
+        "ai commentator",
+        "[start]",
+        "launching ai commentator",
+        "requirement already satisfied",
+        "pip",
+        ".venv",
+        "traceback",
+        "exception",
+        "koboldcpp",
+        "ollama",
+        "powershell",
+        "cmd.exe",
+        "windows terminal",
+        "session_",
+        "metrics",
+        "logs",
+        "python",
+    )
+    return any(term in haystack for term in tooling_terms)
+
+
 # ---------------------------------------------------------------------------
 # Construction from config
 # ---------------------------------------------------------------------------
@@ -433,6 +547,7 @@ def decision_settings_from_config(config: Any) -> DecisionSettings:
     raw = getattr(config, "raw", {}) if hasattr(config, "raw") else {}
     policy = raw.get("response_policy", {}) if isinstance(raw, dict) else {}
     cooldowns = policy.get("cooldowns", {}) if isinstance(policy, dict) else {}
+    game_events = policy.get("game_event_reactions", {}) if isinstance(policy, dict) else {}
 
     return DecisionSettings(
         allow_silence=bool(policy.get("allow_silence", True)),
@@ -446,6 +561,33 @@ def decision_settings_from_config(config: Any) -> DecisionSettings:
         idle_banter_cooldown_seconds=float(cooldowns.get("idle_banter_seconds", 20)),
         normal_response_cooldown_seconds=float(cooldowns.get("normal_response_seconds", 2)),
         urgent_reaction_cooldown_seconds=float(cooldowns.get("urgent_reaction_seconds", 1)),
+        auto_react_to_game_events=bool(game_events.get("enabled", True)),
+        auto_react_event_categories=tuple(str(item) for item in game_events.get(
+            "auto_react_categories",
+            [
+                "player_success",
+                "player_failure",
+                "player_death",
+                "danger_or_damage",
+                "low_resource",
+                "objective_progress",
+                "victory",
+                "defeat",
+            ],
+        )),
+        drop_game_event_categories=tuple(str(item) for item in game_events.get(
+            "drop_categories",
+            [
+                "none",
+                "loading_or_matchmaking",
+                "menu_or_inventory_opened",
+                "dialogue_or_story",
+                "level_or_area_transition",
+                "unknown_notable_change",
+            ],
+        )),
+        ignore_tooling_visual_events=bool(game_events.get("ignore_tooling_visual_events", True)),
+        game_event_reaction_cooldown_seconds=float(game_events.get("cooldown_seconds", 12.0)),
     )
 
 

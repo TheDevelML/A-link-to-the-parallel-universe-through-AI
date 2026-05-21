@@ -1,159 +1,139 @@
-# AI Commentator v3.0 — universal default configuration
-# This file is intentionally game-agnostic.
-# Game-specific behavior belongs in profiles/*, not in the core pipeline.
-
 meta:
-  project_name: "AI Commentator"
+  project_name: AI Commentator
   config_version: 3
-  architecture: "universal_realtime_companion"
-  notes: >
-    v3.0 is a ground-up rebuild. The core pipeline handles capture, speech,
-    perception, state, decision-making, character response, and audio output.
-    Profiles add game-specific knowledge and UI rules.
+  architecture: universal_realtime_companion
+  notes: 'v3.0 is a ground-up rebuild. The core pipeline handles capture, speech, perception, state, decision-making, character response, and audio output. Profiles add game-specific knowledge and UI rules.
 
+    '
 runtime:
-  active_profile: "generic"
-  fallback_profile: "generic"
-  active_character: "Jinx"
-  mode: "live"
+  active_profile: league
+  fallback_profile: generic
+  active_character: Aurelion Sol
+  mode: live
   allow_autonomous_event_reactions: true
   respond_to_direct_speech: true
   respond_only_when_addressed: false
   debug_no_tts: false
   shutdown_on_service_failure: false
-
 paths:
-  project_root: "F:/AIPlayground/AICommentator"
-  logs_dir: "F:/AIPlayground/AICommentator/logs"
-  metrics_dir: "F:/AIPlayground/AICommentator/metrics"
-  screenshots_dir: "F:/AIPlayground/AICommentator/debug_screenshots"
-  characters_dir: "F:/AIPlayground/SillyTavern/data/default-user/characters"
-  vosk_model_path: "F:/AIPlayground/AICommentator/models/vosk"
-
+  project_root: F:/AIPlayground/AICommentator
+  logs_dir: F:/AIPlayground/AICommentator/logs
+  metrics_dir: F:/AIPlayground/AICommentator/metrics
+  screenshots_dir: F:/AIPlayground/AICommentator/debug_screenshots
+  characters_dir: F:/AIPlayground/SillyTavern/data/default-user/characters
+  vosk_model_path: F:/AIPlayground/AICommentator/models/vosk
 hardware:
-  strategy: "service_specific_routing"
-  notes: >
-    The Python core does not split model tensors by itself. GPU routing is handled
-    by each backend service, such as KoboldCPP, Ollama, AllTalk, or future engines.
-    This section tells the pipeline what hardware layout to expect and how to
-    prefer services when multiple devices are available.
+  strategy: service_specific_routing
+  notes: 'The Python core does not split model tensors by itself. GPU routing is handled by each backend service, such as KoboldCPP, Ollama, AllTalk, or future engines. This section tells the pipeline what hardware layout to expect and how to prefer services when multiple devices are available.
 
+    '
   devices:
     primary_gpu:
-      label: "GPU 0"
-      name_hint: "AMD Radeon"
-      role: "game_rendering_and_display"
+      label: GPU 0
+      name_hint: AMD Radeon
+      role: game_rendering_and_display
       preferred_for:
-        - "game"
-        - "desktop_capture"
-
+      - game
+      - desktop_capture
     ai_gpu:
-      label: "GPU 1"
-      name_hint: "NVIDIA GeForce RTX 5070 Ti"
+      label: GPU 1
+      name_hint: NVIDIA GeForce RTX 5070 Ti
       dedicated_vram_gb: 16
-      role: "ai_acceleration"
+      role: ai_acceleration
       preferred_for:
-        - "vlm"
-        - "llm"
-        - "quality_tts"
-
+      - vlm
+      - llm
+      - quality_tts
     system_memory:
       installed_ram_gb_hint: 96
-      role: "large_context_and_service_headroom"
-
+      role: large_context_and_service_headroom
   scheduling:
-    game_preferred_device: "primary_gpu"
-    vlm_preferred_device: "ai_gpu"
-    llm_preferred_device: "ai_gpu_or_hybrid"
-    tts_preferred_device: "auto"
-    stt_preferred_device: "cpu"
+    game_preferred_device: primary_gpu
+    vlm_preferred_device: ai_gpu
+    llm_preferred_device: ai_gpu_or_hybrid
+    tts_preferred_device: auto
+    stt_preferred_device: cpu
     allow_backend_gpu_overrides: true
-
 services:
   vlm:
     enabled: true
-    provider: "ollama_openai_compatible"
-    url: "http://localhost:11434/v1/chat/completions"
-    model: "qwen2.5vl:7b"
-    hardware_target: "ai_gpu"
-    timeout_seconds: 60
-    max_tokens: 180
-    temperature: 0.1
-    call_policy: "cache_first"
+    provider: ollama_openai_compatible
+    url: http://localhost:11434/v1/chat/completions
+    model: qwen2.5vl:7b
+    hardware_target: ai_gpu
+    timeout_seconds: 35
+    max_tokens: 320
+    temperature: 0.0
+    call_policy: cache_first
     structured_output_required: true
-
+    use_response_format: true
   llm:
     enabled: true
-    provider: "koboldcpp_openai_compatible"
-    url: "http://localhost:5001/v1/chat/completions"
-    model: "koboldcpp"
-    hardware_target: "ai_gpu_or_hybrid"
+    provider: koboldcpp_openai_compatible
+    url: http://localhost:5001/v1/chat/completions
+    model: koboldcpp
+    hardware_target: ai_gpu_or_hybrid
     timeout_seconds: 45
-    max_tokens: 90
+    max_tokens: 60
     temperature: 0.8
     repetition_penalty: 1.1
     stream: false
-
-    # Reference values based on the uploaded KoboldCPP .kcpps profile.
-    # These are not directly executed by the Python core; they document the
-    # backend routing method so launch scripts and diagnostics can stay aligned.
     koboldcpp_reference:
-      config_name: "test2.kcpps"
+      config_name: test2.kcpps
       port: 5001
-      model_path_hint: "C:/Users/Not Kevin/Downloads/ai_models/Maginum-Cydoms-24B.i1-Q6_K.gguf"
-      backend_device_string: "Vulkan0,Vulkan1"
+      model_path_hint: C:/Users/Not Kevin/Downloads/ai_models/Maginum-Cydoms-24B.i1-Q6_K.gguf
+      backend_device_string: Vulkan0,Vulkan1
       main_gpu_index: 1
-      tensor_split: [3.0, 1.0]
+      tensor_split:
+      - 3.0
+      - 1.0
       gpu_layers: 80
       context_size: 24576
       override_native_context: 131072
       batch_size: 4096
       threads: 12
       blas_threads: 12
-      kv_quantization: "q8_0"
+      kv_quantization: q8_0
       smart_cache: 5
       use_mlock: true
       use_mmap: false
       high_priority: true
       flash_attention_enabled_in_profile: false
       pipeline_parallel_enabled_in_profile: false
-
   tts:
     enabled: true
-    default_mode: "fast"
-    fallback_mode: "fast"
-
+    default_mode: fast
+    fallback_mode: fast
+    sanitize_text: true
     fast:
-      provider: "windows_sapi"
+      provider: windows_sapi
       enabled: true
-      hardware_target: "cpu"
-      max_chars: 220
+      hardware_target: cpu
+      max_chars: 420
       rate: 1
       volume: 0.85
       use_for:
-        - "active_gameplay"
-        - "urgent_reactions"
-        - "debugging"
-
+      - active_gameplay
+      - urgent_reactions
+      - debugging
     quality:
-      provider: "alltalk"
+      provider: alltalk
       enabled: true
-      url: "http://127.0.0.1:7851"
-      hardware_target: "auto"
-      voice: "jinxvoice.wav"
-      language: "en"
-      speed: 1.2
+      url: http://127.0.0.1:7851
+      hardware_target: auto
+      voice: female_06.wav
+      language: en
+      speed: 1.0
       timeout_seconds: 120
-      max_chars: 280
+      max_chars: 600
       use_for:
-        - "menus"
-        - "downtime"
-        - "roleplay"
-        - "post_game"
-
+      - menus
+      - downtime
+      - roleplay
+      - post_game
 stt:
   enabled: true
-  default_engine: "vosk"
+  default_engine: vosk
   pluggable: true
   mic_device: null
   sample_rate: 16000
@@ -164,109 +144,110 @@ stt:
   energy_threshold: 0.01
   post_tts_mute_seconds: 1.0
   wake_words:
-    - "soul"
-    - "sol"
-  correction_policy: "global_plus_profile"
+  - sol
+  - soul
+  correction_policy: global_plus_profile
   allow_partial_wake_word_detection: true
-
 capture:
   enabled: true
   monitor_index: 1
   capture_fps: 6
-  stored_frame_width: 1280
-  stored_frame_height: 720
-  vlm_frame_width: 960
-  vlm_frame_height: 540
+  stored_frame_width: 1920
+  stored_frame_height: 1080
+  vlm_frame_width: 1280
+  vlm_frame_height: 720
   jpeg_quality: 85
   keep_latest_frame: true
   save_debug_frames: false
-
 perception:
-  mode: "hybrid_cache_first"
+  mode: hybrid_cache_first
   universal_first: true
   profile_enrichment: true
-
   visual_cache:
-    background_caption_interval_seconds: 2.0
+    background_caption_interval_seconds: 10.0
     caption_history_length: 5
-    max_caption_age_seconds: 14.0
-    fresh_enough_seconds: 4.0
-
+    max_caption_age_seconds: 30.0
+    fresh_enough_seconds: 12.0
   fresh_vlm_policy:
     call_fresh_vlm_when:
-      - "no_recent_visual_cache"
-      - "user_explicitly_asks_about_screen"
-      - "high_priority_event_detected"
-      - "screen_mode_unknown"
-      - "profile_requires_visual_confirmation"
+    - no_recent_visual_cache
+    - user_explicitly_asks_about_screen
+    - high_priority_event_detected
+    - screen_mode_unknown
+    - profile_requires_visual_confirmation
     skip_fresh_vlm_when:
-      - "casual_speech_with_recent_cache"
-      - "tts_is_busy_and_reply_priority_is_low"
-      - "screen_is_static_and_cache_is_fresh"
-
+    - casual_speech_with_recent_cache
+    - tts_is_busy_and_reply_priority_is_low
+    - screen_is_static_and_cache_is_fresh
   universal_schema:
     required_fields:
-      - "visible_app_or_game"
-      - "screen_mode"
-      - "activity"
-      - "visible_text"
-      - "player_state"
-      - "notable_event"
-      - "urgency"
-      - "confidence"
-      - "short_caption"
-
+    - visible_app_or_game
+    - screen_mode
+    - activity
+    - visible_text
+    - player_state
+    - notable_event
+    - urgency
+    - confidence
+    - short_caption
   screen_modes:
-    - "unknown"
-    - "desktop"
-    - "launcher"
-    - "main_menu"
-    - "lobby"
-    - "loading"
-    - "active_gameplay"
-    - "pause_menu"
-    - "settings"
-    - "inventory_or_shop"
-    - "dialogue_or_cutscene"
-    - "death_or_failure"
-    - "victory_or_success"
-    - "post_game"
-
+  - unknown
+  - desktop
+  - launcher
+  - main_menu
+  - lobby
+  - loading
+  - active_gameplay
+  - pause_menu
+  - settings
+  - inventory_or_shop
+  - dialogue_or_cutscene
+  - death_or_failure
+  - victory_or_success
+  - post_game
   event_categories:
-    - "none"
-    - "player_success"
-    - "player_failure"
-    - "player_death"
-    - "danger_or_damage"
-    - "low_resource"
-    - "objective_progress"
-    - "new_item_or_reward"
-    - "menu_or_inventory_opened"
-    - "loading_or_matchmaking"
-    - "dialogue_or_story"
-    - "level_or_area_transition"
-    - "victory"
-    - "defeat"
-    - "unknown_notable_change"
-
+  - none
+  - player_success
+  - player_failure
+  - player_death
+  - danger_or_damage
+  - low_resource
+  - objective_progress
+  - new_item_or_reward
+  - menu_or_inventory_opened
+  - loading_or_matchmaking
+  - dialogue_or_story
+  - level_or_area_transition
+  - victory
+  - defeat
+  - unknown_notable_change
+  background:
+    enabled: true
+    interval_seconds: 22.0
+    unknown_interval_seconds: 18.0
+    active_gameplay_interval_seconds: 20.0
+    menu_interval_seconds: 25.0
+    min_initial_delay_seconds: 18.0
+    allow_while_tts_speaking: false
+    priority: 2
+    failure_backoff_seconds: 20.0
 profiles:
-  active: generic
-  auto_detect_profile: true
+  active: league
+  auto_detect_profile: false
   profile_confidence_threshold: 0.65
   fallback_to_generic_when_uncertain: true
   available:
     generic: profiles/generic/profile.yaml
     league: profiles/league/profile.yaml
-
 character:
-  source: "sillytavern_card"
-  active_character: "Aurelion Sol"
+  source: sillytavern_card
+  active_character: Aurelion Sol
   allow_character_switching: true
   max_reply_sentences:
-    active_gameplay: 1
-    urgent_reaction: 1
-    normal: 2
-    downtime: 3
+    active_gameplay: 2
+    urgent_reaction: 2
+    normal: 3
+    downtime: 4
   speech_rules:
     first_person_only: true
     no_stage_directions: true
@@ -274,7 +255,31 @@ character:
     no_third_person_narration: true
     answer_player_first: true
     avoid_claiming_uncertain_visual_details: true
-
+  compact_prompt:
+    identity_max_chars: 700
+    profile_context_max_chars: 900
+reply_engine:
+  enabled: true
+  include_rich_visual_context: true
+  max_visual_context_chars: 1400
+  include_raw_visual_warnings: true
+  enforce_short_replies: true
+  sentence_limit_mode: soft
+  sentence_limit_short_first_words: 3
+  fallback_reply: I missed that. Say it again?
+  compact_prompt_enabled: true
+  compact_prompt_modes:
+  - active_gameplay
+  - reaction
+  - advice
+  compact_prompt_profiles:
+  - league
+  compact_visual_context_chars: 900
+  compact_profile_context_chars: 700
+  failure_fallback_reply: I heard you, but Kobold is lagging. Give me a moment.
+  fallback_cooldown_seconds: 60
+  fallback_for_direct_speech: true
+  fallback_for_background_events: false
 memory:
   enabled: true
   session_memory: true
@@ -284,20 +289,18 @@ memory:
   max_recent_assistant_turns: 8
   summarize_every_exchanges: 12
   summary_max_tokens: 180
-
 intent:
   enabled: true
   categories:
-    - "casual_comment"
-    - "direct_character_address"
-    - "screen_question"
-    - "gameplay_advice"
-    - "build_or_strategy_advice"
-    - "system_command"
-    - "correction"
-    - "stop_or_mute"
-    - "unknown"
-
+  - casual_comment
+  - direct_character_address
+  - screen_question
+  - gameplay_advice
+  - build_or_strategy_advice
+  - system_command
+  - correction
+  - stop_or_mute
+  - unknown
 response_policy:
   priority_scale:
     ignore: 0
@@ -306,7 +309,6 @@ response_policy:
     useful_advice: 3
     urgent_reaction: 4
     system_command: 5
-
   default_priority: 2
   allow_silence: true
   latest_reply_wins: true
@@ -314,20 +316,37 @@ response_policy:
   drop_low_priority_when_tts_busy: true
   interrupt_current_tts_at_or_above_priority: 4
   direct_stop_commands_interrupt_immediately: true
-
   stale_after_seconds:
     idle_banter: 6
-    normal_response: 10
-    useful_advice: 14
+    normal_response: 15
+    useful_advice: 20
     urgent_reaction: 5
-
   cooldowns:
     idle_banter_seconds: 20
-    normal_response_seconds: 2
-    urgent_reaction_seconds: 1
-
+    normal_response_seconds: 2.5
+    urgent_reaction_seconds: 2.0
+  game_event_reactions:
+    enabled: true
+    auto_react_categories:
+    - player_success
+    - player_failure
+    - player_death
+    - danger_or_damage
+    - low_resource
+    - objective_progress
+    - victory
+    - defeat
+    drop_categories:
+    - none
+    - loading_or_matchmaking
+    - menu_or_inventory_opened
+    - dialogue_or_story
+    - level_or_area_transition
+    - unknown_notable_change
+    ignore_tooling_visual_events: true
+    cooldown_seconds: 12.0
 logging:
-  level: "debug"
+  level: info
   human_log_enabled: true
   metrics_jsonl_enabled: true
   log_service_checks: true
@@ -336,7 +355,6 @@ logging:
   log_vlm_cache_decisions: true
   log_profile_decisions: true
   log_gpu_notes: true
-
 safety_and_behavior:
   avoid_backseat_overload: true
   avoid_spoilers_unless_user_asks: true

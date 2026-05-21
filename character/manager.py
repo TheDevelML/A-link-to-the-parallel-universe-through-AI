@@ -42,6 +42,11 @@ class CharacterManagerSettings:
     active_character: str
     allow_character_switching: bool = True
 
+    # Live gameplay cannot afford the full character card on every response.
+    # These settings let ReplyEngine ask for a tiny but still in-character system prompt.
+    compact_prompt_identity_max_chars: int = 700
+    compact_prompt_profile_max_chars: int = 900
+
 
 class CharacterManager:
     """
@@ -255,6 +260,46 @@ class CharacterManager:
             + profile_context_block.strip()
         )
 
+
+    def build_compact_llm_system_prompt(self, profile_context_block: str = "") -> str:
+        """
+        Return a small live-gameplay system prompt.
+
+        Full SillyTavern cards are great for roleplay, but expensive during live
+        gameplay when Kobold is CPU-bound. This compact prompt preserves identity
+        and voice while removing lore bulk, example dialogue, and long descriptions.
+        """
+
+        with self._lock:
+            card = self.card
+            name = self._active_name or card.name
+            identity = card.short_identity() if hasattr(card, "short_identity") else name
+
+        identity = _compact_prompt_text(identity, self.settings.compact_prompt_identity_max_chars)
+        profile_context = _compact_prompt_text(
+            str(profile_context_block or ""),
+            self.settings.compact_prompt_profile_max_chars,
+        )
+
+        lines = [
+            f"You are {name}. Stay in character, but use a compact live-gameplay voice.",
+            f"Character identity/tone: {identity}",
+            "Speak as a live companion, not a narrator or log reader.",
+            "Reply in first person only. No bracketed stage directions. No asterisk actions.",
+            "Answer the player first when they speak to you.",
+            "Keep gameplay replies short: usually 1 sentence, never more than the requested limit.",
+            "Use dry character flavor, but do not spend tokens on lore unless the player asks.",
+        ]
+
+        if profile_context:
+            lines.extend([
+                "",
+                "Current domain/profile context:",
+                profile_context,
+            ])
+
+        return "\n".join(lines)
+
     # ------------------------------------------------------------------
     # Logging/event helpers
     # ------------------------------------------------------------------
@@ -297,6 +342,18 @@ class CharacterManager:
             self.logger.error(component, f"{message}: {error}", **fields)
 
 
+
+def _compact_prompt_text(text: str, max_chars: int) -> str:
+    """Collapse whitespace and keep only enough text for live prompt use."""
+
+    compact = " ".join(str(text or "").split())
+    if max_chars <= 0:
+        return compact
+    if len(compact) <= max_chars:
+        return compact
+    return compact[: max(0, max_chars - 3)].rstrip() + "..."
+
+
 # ---------------------------------------------------------------------------
 # Construction from config
 # ---------------------------------------------------------------------------
@@ -328,9 +385,13 @@ def character_manager_from_config(
     if not active_character:
         raise CharacterCardError("No active character configured.")
 
+    compact_section = character_section.get("compact_prompt", {}) if isinstance(character_section, dict) else {}
+
     settings = CharacterManagerSettings(
         active_character=active_character,
         allow_character_switching=bool(character_section.get("allow_character_switching", True)),
+        compact_prompt_identity_max_chars=int(compact_section.get("identity_max_chars", 700)),
+        compact_prompt_profile_max_chars=int(compact_section.get("profile_context_max_chars", 900)),
     )
 
     loader = character_loader_from_config(config)

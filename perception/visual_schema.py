@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
+import ast
 import json
 import re
 
@@ -94,6 +95,90 @@ UNIVERSAL_VISUAL_SCHEMA: Dict[str, str] = {
 }
 
 
+def visual_state_json_schema(extra_schema_fields: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """
+    JSON schema used with providers that support structured outputs.
+
+    The prompt still includes the schema text because some OpenAI-compatible
+    services ignore response_format, but when the service honors it this greatly
+    reduces malformed JSON and parser fallback events.
+    """
+
+    properties: Dict[str, Any] = {
+        "visible_app_or_game": {"type": "string"},
+        "screen_mode": {
+            "type": "string",
+            "enum": [
+                "unknown",
+                "desktop",
+                "launcher",
+                "main_menu",
+                "lobby",
+                "loading",
+                "active_gameplay",
+                "pause_menu",
+                "settings",
+                "inventory_or_shop",
+                "dialogue_or_cutscene",
+                "death_or_failure",
+                "victory_or_success",
+                "post_game",
+            ],
+        },
+        "activity": {"type": "string"},
+        "visible_text": {"type": "array", "items": {"type": "string"}},
+        "player_state": {"type": "string"},
+        "notable_event": {
+            "type": "string",
+            "enum": [
+                "none",
+                "player_success",
+                "player_failure",
+                "player_death",
+                "danger_or_damage",
+                "low_resource",
+                "objective_progress",
+                "new_item_or_reward",
+                "menu_or_inventory_opened",
+                "loading_or_matchmaking",
+                "dialogue_or_story",
+                "level_or_area_transition",
+                "victory",
+                "defeat",
+                "unknown_notable_change",
+            ],
+        },
+        "urgency": {"type": "integer", "minimum": 0, "maximum": 5},
+        "confidence": {"type": "string", "enum": ["unknown", "low", "medium", "high", "confirmed"]},
+        "short_caption": {"type": "string"},
+        "scene_details": {"type": "array", "items": {"type": "string"}},
+        "ui_elements": {"type": "array", "items": {"type": "string"}},
+        "important_objects": {"type": "array", "items": {"type": "string"}},
+        "uncertainties": {"type": "array", "items": {"type": "string"}},
+        "actionable_context": {"type": "string"},
+    }
+
+    for key in (extra_schema_fields or {}).keys():
+        properties.setdefault(str(key), {"type": ["string", "boolean", "number", "array", "object", "null"]})
+
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": [
+            "visible_app_or_game",
+            "screen_mode",
+            "activity",
+            "visible_text",
+            "player_state",
+            "notable_event",
+            "urgency",
+            "confidence",
+            "short_caption",
+        ],
+        "additionalProperties": True,
+    }
+
+
 def build_visual_prompt(profile_spec: Optional[Any] = None, context: Optional[Dict[str, Any]] = None) -> str:
     """
     Build a VLM instruction prompt for universal structured visual output.
@@ -148,6 +233,16 @@ def build_visual_prompt(profile_spec: Optional[Any] = None, context: Optional[Di
         prompt_parts.append("\nUseful event vocabulary for this profile:")
         prompt_parts.append(", ".join(event_vocabulary[:80]))
 
+    prompt_parts.append("\nAdditional detail fields:")
+    prompt_parts.append("You may include extra JSON keys beyond the required schema when useful. These become profile_fields for the LLM.")
+    prompt_parts.append("Recommended extra keys for game/commentary use:")
+    prompt_parts.append("- scene_details: array of short factual observations about important visible state.")
+    prompt_parts.append("- ui_elements: array of notable UI elements visible, such as shop, scoreboard, minimap, health, inventory, quest/objective text, chat, lobby controls, or menus.")
+    prompt_parts.append("- important_objects: array of important visible objects, characters, enemies, allies, objectives, items, buttons, or hazards.")
+    prompt_parts.append("- uncertainties: array of details that are unclear or too small to read.")
+    prompt_parts.append("- actionable_context: one short sentence about what the screen state implies for a live companion. Do not give strategy unless visible evidence supports it.")
+    prompt_parts.append("If the active profile is a specific game, include game-specific extra fields when visible. For League of Legends, useful extra fields include lane_or_area, champion_or_role_guess, combat_state, shop_open, scoreboard_open, player_health_state, objective_context, minimap_context, and death_or_respawn_state.")
+
     if extra_instructions.strip():
         prompt_parts.append("\nProfile-specific instructions:")
         prompt_parts.append(extra_instructions.strip())
@@ -158,7 +253,7 @@ def build_visual_prompt(profile_spec: Optional[Any] = None, context: Optional[Di
             prompt_parts.append(f"\nActive profile: {active_profile}")
 
     prompt_parts.append(
-        "\nRemember: output JSON only. The short_caption must be one short factual sentence."
+        "\nRemember: output JSON only. The short_caption must be one short factual sentence. Include extra detail fields when they help the downstream character understand the screen."
     )
 
     return "\n".join(prompt_parts)
@@ -170,7 +265,13 @@ def build_visual_prompt(profile_spec: Optional[Any] = None, context: Optional[Di
 
 
 def parse_visual_response(text: str, profile_field_names: Optional[List[str]] = None) -> VisualStateResult:
-    """Parse VLM text into a normalized VisualStateResult."""
+    """Parse VLM text into a normalized VisualStateResult.
+
+    The VLM is useful even when it violates strict JSON. In live gameplay,
+    returning "unknown" because of one malformed comma is worse than recovering
+    obvious fields. This parser therefore tries strict JSON first, repaired JSON
+    second, Python-literal style dictionaries third, and finally regex salvage.
+    """
 
     warnings: List[str] = []
     raw: Dict[str, Any]
@@ -179,6 +280,11 @@ def parse_visual_response(text: str, profile_field_names: Optional[List[str]] = 
         raw = extract_json_object(text)
     except Exception as error:
         warnings.append(f"json_parse_failed: {error}")
+        salvaged = salvage_visual_fields(text)
+        if salvaged:
+            warnings.append("salvaged_fields_from_malformed_vlm_response")
+            profile_field_names = profile_field_names or []
+            return normalize_visual_dict(salvaged, profile_field_names=profile_field_names, warnings=warnings)
         return fallback_visual_result(text, warnings=warnings)
 
     profile_field_names = profile_field_names or []
@@ -190,30 +296,248 @@ def extract_json_object(text: str) -> Dict[str, Any]:
     """
     Extract the first valid JSON object from a model response.
 
-    Handles clean JSON and common cases where a model accidentally adds text
-    before/after the object.
+    Handles clean JSON, markdown fences, extra text, trailing commas, smart
+    quotes, and Python-literal-ish dicts that local models sometimes emit.
     """
 
-    cleaned = str(text or "").strip()
-    cleaned = _strip_markdown_fence(cleaned)
+    cleaned = normalize_jsonish_text(str(text or ""))
+    if not cleaned:
+        raise ValueError("Empty response")
 
+    # Strict parse of the whole response.
     try:
         obj = json.loads(cleaned)
         if isinstance(obj, dict):
             return obj
-    except json.JSONDecodeError:
+    except Exception:
         pass
 
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start == -1 or end == -1 or end <= start:
+    # Extract balanced JSON-looking object candidates instead of using the last
+    # brace blindly. This prevents extra braces in explanations from poisoning
+    # the main object.
+    candidates = list(_balanced_json_candidates(cleaned))
+    if not candidates:
         raise ValueError("No JSON object braces found")
 
-    candidate = cleaned[start : end + 1]
-    obj = json.loads(candidate)
-    if not isinstance(obj, dict):
-        raise ValueError("Parsed JSON is not an object")
-    return obj
+    errors: List[str] = []
+    for candidate in candidates:
+        repaired = repair_json_candidate(candidate)
+        for attempt in (candidate, repaired):
+            try:
+                obj = json.loads(attempt)
+                if isinstance(obj, dict):
+                    return obj
+            except Exception as error:
+                errors.append(str(error))
+
+        # Some small local models output Python-style dicts with single quotes.
+        try:
+            obj = ast.literal_eval(repaired)
+            if isinstance(obj, dict):
+                return obj
+        except Exception as error:
+            errors.append(str(error))
+
+    raise ValueError("; ".join(errors[-3:]) or "No candidate parsed as JSON object")
+
+
+def normalize_jsonish_text(text: str) -> str:
+    cleaned = str(text or "").strip()
+    cleaned = _strip_markdown_fence(cleaned)
+    cleaned = cleaned.replace("\ufeff", "").replace("\u200b", "")
+    cleaned = cleaned.replace("“", '"').replace("”", '"').replace("’", "'").replace("‘", "'")
+    return cleaned.strip()
+
+
+def repair_json_candidate(candidate: str) -> str:
+    repaired = normalize_jsonish_text(candidate)
+    # Remove JavaScript/Python comments that occasionally leak into model output.
+    repaired = re.sub(r"(?m)^\s*//.*$", "", repaired)
+    repaired = re.sub(r"(?m)#.*$", "", repaired)
+    # Remove trailing commas before object/array endings.
+    repaired = re.sub(r",\s*([}\]])", r"\1", repaired)
+    # Convert True/False/None if the model used Python spellings.
+    repaired = re.sub(r"\bTrue\b", "true", repaired)
+    repaired = re.sub(r"\bFalse\b", "false", repaired)
+    repaired = re.sub(r"\bNone\b", "null", repaired)
+    return repaired
+
+
+def _balanced_json_candidates(text: str) -> Iterable[str]:
+    depth = 0
+    start = -1
+    in_string = False
+    escape = False
+
+    for index, char in enumerate(text):
+        if in_string:
+            if escape:
+                escape = False
+            elif char == "\\":
+                escape = True
+            elif char == '"':
+                in_string = False
+            continue
+
+        if char == '"':
+            in_string = True
+            continue
+
+        if char == "{":
+            if depth == 0:
+                start = index
+            depth += 1
+        elif char == "}":
+            if depth > 0:
+                depth -= 1
+                if depth == 0 and start >= 0:
+                    yield text[start : index + 1]
+                    start = -1
+
+
+def salvage_visual_fields(text: str) -> Dict[str, Any]:
+    """Recover useful visual fields from malformed VLM output."""
+
+    cleaned = normalize_jsonish_text(text)
+    if not cleaned:
+        return {}
+
+    raw: Dict[str, Any] = {}
+
+    # Try to recover quoted scalar fields.
+    scalar_keys = [
+        "visible_app_or_game",
+        "screen_mode",
+        "activity",
+        "player_state",
+        "notable_event",
+        "confidence",
+        "short_caption",
+        "league_phase",
+        "player_champion",
+        "role_or_lane",
+        "kda_or_score",
+        "health_mana_state",
+        "shop_open",
+        "scoreboard_open",
+        "objective_focus",
+        "fight_state",
+        "map_pressure",
+        "immediate_advice_hint",
+        "combat_state",
+        "lane_or_area",
+        "champion_or_role_guess",
+        "player_health_state",
+        "objective_context",
+        "minimap_context",
+        "death_or_respawn_state",
+        "actionable_context",
+    ]
+
+    for key in scalar_keys:
+        value = _regex_field_value(cleaned, key)
+        if value:
+            raw[key] = value
+
+    urgency = _regex_field_value(cleaned, "urgency")
+    if urgency:
+        raw["urgency"] = urgency
+
+    # Try arrays such as visible_text / scene_details.
+    for key in ("visible_text", "scene_details", "ui_elements", "important_objects", "uncertainties"):
+        items = _regex_array_values(cleaned, key)
+        if items:
+            raw[key] = items
+
+    # If JSON fields were impossible to recover, infer broad state from text.
+    haystack = cleaned.lower()
+    if "visible_app_or_game" not in raw:
+        if any(term in haystack for term in ("league of legends", "summoner", "baron", "dragon", "minions", "champion", "runes")):
+            raw["visible_app_or_game"] = "League of Legends"
+
+    if "screen_mode" not in raw:
+        raw["screen_mode"] = infer_screen_mode_from_text(haystack)
+
+    if "notable_event" not in raw:
+        raw["notable_event"] = infer_event_from_text(haystack)
+
+    if "confidence" not in raw and raw:
+        raw["confidence"] = "medium"
+
+    if "short_caption" not in raw and raw:
+        compact = re.sub(r"\s+", " ", cleaned).strip()
+        raw["short_caption"] = compact[:220]
+
+    return raw
+
+
+def _regex_field_value(text: str, key: str) -> str:
+    pattern = rf'["\']?{re.escape(key)}["\']?\s*:\s*(?P<value>"[^"]*"|\'[^\']*\'|true|false|null|-?\d+(?:\.\d+)?|[^,\n}}]+)'
+    match = re.search(pattern, text, flags=re.IGNORECASE)
+    if not match:
+        return ""
+    value = match.group("value").strip().strip(",")
+    if (value.startswith('"') and value.endswith('"')) or (value.startswith("'") and value.endswith("'")):
+        value = value[1:-1]
+    return value.strip()
+
+
+def _regex_array_values(text: str, key: str) -> List[str]:
+    pattern = rf'["\']?{re.escape(key)}["\']?\s*:\s*\[(?P<body>.*?)\]'
+    match = re.search(pattern, text, flags=re.IGNORECASE | re.DOTALL)
+    if not match:
+        return []
+    body = match.group("body")
+    quoted = re.findall(r'"([^"]+)"|\'([^\']+)\'', body)
+    items = [(a or b).strip() for a, b in quoted if (a or b).strip()]
+    if items:
+        return items[:20]
+    # Fallback for bare comma-separated values.
+    return [item.strip(" ,") for item in body.split(",") if item.strip(" ,")][:20]
+
+
+def infer_screen_mode_from_text(text: str) -> str:
+    haystack = str(text or "").lower()
+    checks = [
+        (ScreenMode.INVENTORY_OR_SHOP.value, ("shop", "recommended", "all items", "item sets", "purchase")),
+        (ScreenMode.DEATH_OR_FAILURE.value, ("you have been slain", "death recap", "respawning", "dead")),
+        (ScreenMode.VICTORY_OR_SUCCESS.value, ("victory", "nexus destroyed")),
+        (ScreenMode.POST_GAME.value, ("honor a teammate", "damage dealt", "post-game", "continue")),
+        (ScreenMode.LOBBY.value, ("champion select", "pick", "ban", "runes", "summoner spells")),
+        (ScreenMode.LOADING.value, ("loading", "waiting for players", "summoner's rift", "howling abyss")),
+        (ScreenMode.LAUNCHER.value, ("riot client", "play", "collection", "loot", "store")),
+        (ScreenMode.ACTIVE_GAMEPLAY.value, ("league of legends", "minions", "dragon", "baron", "turret", "ability", "mana", "health", "minimap")),
+    ]
+    for mode, terms in checks:
+        if any(term in haystack for term in terms):
+            return mode
+    return ScreenMode.UNKNOWN.value
+
+
+def infer_event_from_text(text: str) -> str:
+    haystack = str(text or "").lower()
+    if any(term in haystack for term in ("you have been slain", "death recap", "respawning")):
+        return UniversalGameEvent.PLAYER_DEATH.value
+    if "defeat" in haystack:
+        return UniversalGameEvent.DEFEAT.value
+    if "victory" in haystack:
+        return UniversalGameEvent.VICTORY.value
+    if any(term in haystack for term in ("you have slain an enemy", "enemy slain", "double kill", "triple kill", "quadra kill", "penta kill", "ace", "shutdown")):
+        return UniversalGameEvent.PLAYER_SUCCESS.value
+    if any(term in haystack for term in ("dragon", "baron", "rift herald", "elder dragon", "inhibitor", "turret destroyed")):
+        return UniversalGameEvent.OBJECTIVE_PROGRESS.value
+    if any(term in haystack for term in ("low health", "not enough mana", "under attack", "retreat", "danger")):
+        return UniversalGameEvent.DANGER_OR_DAMAGE.value
+    if any(term in haystack for term in ("shop", "recommended", "all items", "item sets", "scoreboard")):
+        return UniversalGameEvent.MENU_OR_INVENTORY_OPENED.value
+    return UniversalGameEvent.NONE.value
+
+
+# ---------------------------------------------------------------------------
+# Field normalization
+# ---------------------------------------------------------------------------
+
+
 
 
 def normalize_visual_dict(
@@ -221,8 +545,17 @@ def normalize_visual_dict(
     profile_field_names: Optional[List[str]] = None,
     warnings: Optional[List[str]] = None,
 ) -> VisualStateResult:
+    """Normalize a parsed or salvaged VLM dictionary into VisualStateResult.
+
+    This function intentionally keeps unknown extra keys in profile_fields so the
+    LLM/profile layer can still use rich details such as League lane state,
+    champion guesses, shop status, visible UI, uncertainties, etc.
+    """
+
     warnings = warnings or []
     profile_field_names = profile_field_names or []
+
+    raw = raw if isinstance(raw, dict) else {"raw_text": str(raw)}
 
     visible_app_or_game = _clean_string(raw.get("visible_app_or_game"), default="unknown")
     screen_mode = normalize_screen_mode(raw.get("screen_mode"), warnings)
@@ -233,6 +566,25 @@ def normalize_visual_dict(
     urgency = normalize_urgency(raw.get("urgency"), warnings)
     confidence = normalize_confidence(raw.get("confidence"), warnings)
     short_caption = _clean_string(raw.get("short_caption"), default="")
+
+    # Some models put structured info in fields with slightly different names.
+    if visible_app_or_game == "unknown":
+        visible_app_or_game = _clean_string(
+            raw.get("app") or raw.get("game") or raw.get("application") or raw.get("game_title"),
+            default="unknown",
+        )
+
+    if screen_mode == ScreenMode.UNKNOWN.value:
+        inferred_mode = infer_screen_mode_from_text(" ".join([activity, short_caption, " ".join(map(str, visible_text)), json.dumps(raw, ensure_ascii=False)]))
+        if inferred_mode != ScreenMode.UNKNOWN.value:
+            screen_mode = inferred_mode
+            warnings.append("screen_mode_inferred_from_text")
+
+    if notable_event == UniversalGameEvent.NONE.value:
+        inferred_event = infer_event_from_text(" ".join([activity, short_caption, " ".join(map(str, visible_text)), json.dumps(raw, ensure_ascii=False)]))
+        if inferred_event != UniversalGameEvent.NONE.value:
+            notable_event = inferred_event
+            warnings.append("notable_event_inferred_from_text")
 
     if not short_caption:
         short_caption = build_fallback_caption(
@@ -246,13 +598,14 @@ def normalize_visual_dict(
     universal_keys = set(UNIVERSAL_VISUAL_SCHEMA.keys())
     profile_fields: Dict[str, Any] = {}
 
+    # Preserve requested profile fields plus any additional useful VLM keys.
     for key, value in raw.items():
-        if key in universal_keys:
+        key_str = str(key)
+        if key_str in universal_keys:
             continue
-        if profile_field_names and key not in profile_field_names:
-            # Keep unknown extra fields anyway, but they remain profile_fields.
-            pass
-        profile_fields[str(key)] = value
+        if key_str in {"raw_text"}:
+            continue
+        profile_fields[key_str] = value
 
     return VisualStateResult(
         visible_app_or_game=visible_app_or_game,
@@ -265,54 +618,107 @@ def normalize_visual_dict(
         confidence=confidence,
         short_caption=short_caption,
         profile_fields=profile_fields,
-        raw=raw,
-        parse_warnings=warnings,
+        raw=dict(raw),
+        parse_warnings=list(warnings),
     )
 
 
 def fallback_visual_result(text: str, warnings: Optional[List[str]] = None) -> VisualStateResult:
-    """Return a cautious visual result when parsing fails."""
+    """Return the best possible visual result when structured parsing fails.
 
-    short = str(text or "").strip().replace("\n", " ")
-    short = re.sub(r"\s+", " ", short)
-    if len(short) > 220:
-        short = short[:217] + "..."
+    Even fallback tries to infer broad state from visible words instead of
+    poisoning the whole pipeline with only unknown fields.
+    """
+
+    warnings = warnings or []
+    raw_text = str(text or "").strip()
+    compact = re.sub(r"\s+", " ", raw_text)
+
+    salvaged = salvage_visual_fields(raw_text)
+    if salvaged:
+        warnings.append("fallback_salvaged_fields")
+        return normalize_visual_dict(salvaged, warnings=warnings)
+
+    inferred_mode = infer_screen_mode_from_text(compact)
+    inferred_event = infer_event_from_text(compact)
+
+    short = compact
+    if len(short) > 260:
+        short = short[:257].rstrip() + "..."
+
+    confidence = Confidence.LOW.value
+    if inferred_mode != ScreenMode.UNKNOWN.value or inferred_event != UniversalGameEvent.NONE.value:
+        confidence = Confidence.MEDIUM.value
 
     return VisualStateResult(
-        visible_app_or_game="unknown",
-        screen_mode=ScreenMode.UNKNOWN.value,
+        visible_app_or_game="League of Legends" if "league of legends" in compact.lower() else "unknown",
+        screen_mode=inferred_mode,
         activity="unknown",
         visible_text=[],
         player_state="unknown",
-        notable_event=UniversalGameEvent.NONE.value,
+        notable_event=inferred_event,
         urgency=int(Priority.NORMAL),
-        confidence=Confidence.LOW.value,
+        confidence=confidence,
         short_caption=short or "The screen could not be parsed reliably.",
         profile_fields={},
-        raw={"raw_text": text},
-        parse_warnings=warnings or [],
+        raw={"raw_text": raw_text},
+        parse_warnings=list(warnings),
     )
-
-
-# ---------------------------------------------------------------------------
-# Field normalization
-# ---------------------------------------------------------------------------
 
 
 def normalize_screen_mode(value: Any, warnings: List[str]) -> str:
     normalized = _normalize_token(value)
+    aliases = {
+        "game": ScreenMode.ACTIVE_GAMEPLAY.value,
+        "gameplay": ScreenMode.ACTIVE_GAMEPLAY.value,
+        "in_game": ScreenMode.ACTIVE_GAMEPLAY.value,
+        "ingame": ScreenMode.ACTIVE_GAMEPLAY.value,
+        "playing": ScreenMode.ACTIVE_GAMEPLAY.value,
+        "match": ScreenMode.ACTIVE_GAMEPLAY.value,
+        "shop": ScreenMode.INVENTORY_OR_SHOP.value,
+        "store": ScreenMode.INVENTORY_OR_SHOP.value,
+        "inventory": ScreenMode.INVENTORY_OR_SHOP.value,
+        "scoreboard": ScreenMode.ACTIVE_GAMEPLAY.value,
+        "death_timer": ScreenMode.DEATH_OR_FAILURE.value,
+        "death": ScreenMode.DEATH_OR_FAILURE.value,
+        "dead": ScreenMode.DEATH_OR_FAILURE.value,
+        "champ_select": ScreenMode.LOBBY.value,
+        "champion_select": ScreenMode.LOBBY.value,
+        "client": ScreenMode.LAUNCHER.value,
+    }
+    normalized = aliases.get(normalized, normalized)
     valid = {mode.value for mode in ScreenMode}
     if normalized in valid:
         return normalized
     warnings.append(f"invalid_screen_mode:{value}")
-    return ScreenMode.UNKNOWN.value
+    return infer_screen_mode_from_text(str(value or ""))
 
 
 def normalize_event(value: Any, warnings: List[str]) -> str:
     normalized = _normalize_token(value)
+    aliases = {
+        "kill": UniversalGameEvent.PLAYER_SUCCESS.value,
+        "kills": UniversalGameEvent.PLAYER_SUCCESS.value,
+        "enemy_slain": UniversalGameEvent.PLAYER_SUCCESS.value,
+        "double_kill": UniversalGameEvent.PLAYER_SUCCESS.value,
+        "triple_kill": UniversalGameEvent.PLAYER_SUCCESS.value,
+        "quadra_kill": UniversalGameEvent.PLAYER_SUCCESS.value,
+        "penta_kill": UniversalGameEvent.PLAYER_SUCCESS.value,
+        "death": UniversalGameEvent.PLAYER_DEATH.value,
+        "dead": UniversalGameEvent.PLAYER_DEATH.value,
+        "death_timer": UniversalGameEvent.PLAYER_DEATH.value,
+        "low_health": UniversalGameEvent.LOW_RESOURCE.value,
+        "shop": UniversalGameEvent.MENU_OR_INVENTORY_OPENED.value,
+        "scoreboard": UniversalGameEvent.MENU_OR_INVENTORY_OPENED.value,
+    }
+    normalized = aliases.get(normalized, normalized)
     valid = {event.value for event in UniversalGameEvent}
     if normalized in valid:
         return normalized
+    inferred = infer_event_from_text(str(value or ""))
+    if inferred != UniversalGameEvent.NONE.value:
+        warnings.append(f"inferred_notable_event_from_invalid_value:{value}")
+        return inferred
     warnings.append(f"invalid_notable_event:{value}")
     return UniversalGameEvent.NONE.value
 

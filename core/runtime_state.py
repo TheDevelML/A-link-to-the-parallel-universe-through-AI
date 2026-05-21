@@ -49,6 +49,11 @@ class VisualState:
     confidence: str = "unknown"
     short_caption: str = ""
     profile_fields: Dict[str, Any] = field(default_factory=dict)
+    raw: Dict[str, Any] = field(default_factory=dict)
+    parse_warnings: List[str] = field(default_factory=list)
+    request_reason: str = ""
+    frame_id: str = ""
+    vlm_duration_seconds: float = 0.0
     source: str = "none"
     updated_at: float = 0.0
     event_id: Optional[str] = None
@@ -73,6 +78,11 @@ class VisualState:
             "confidence": self.confidence,
             "short_caption": self.short_caption,
             "profile_fields": json_safe(self.profile_fields),
+            "raw": json_safe(self.raw),
+            "parse_warnings": list(self.parse_warnings),
+            "request_reason": self.request_reason,
+            "frame_id": self.frame_id,
+            "vlm_duration_seconds": self.vlm_duration_seconds,
             "source": self.source,
             "updated_at": self.updated_at,
             "age_seconds": round(self.age_seconds(), 3),
@@ -360,6 +370,13 @@ class RuntimeState:
         """
 
         with self._lock:
+            visual_age = round(self.visual.age_seconds(), 3)
+            visual_is_fresh = self.visual_cache_is_fresh()
+            visual_context = self.visual.to_dict()
+            visual_context["visual_is_fresh"] = visual_is_fresh
+            visual_context["visual_age_seconds"] = visual_age
+            visual_context["is_current"] = visual_is_fresh
+
             return {
                 "active_profile": self.active_profile,
                 "active_character": self.active_character,
@@ -367,8 +384,13 @@ class RuntimeState:
                 "visible_app_or_game": self.visual.visible_app_or_game,
                 "visual_caption": self.visual.short_caption,
                 "visual_confidence": self.visual.confidence,
-                "visual_age_seconds": round(self.visual.age_seconds(), 3),
-                "visual_is_fresh": self.visual_cache_is_fresh(),
+                "visual_age_seconds": visual_age,
+                "visual_is_fresh": visual_is_fresh,
+                "visual_context": visual_context,
+                "latest_visual_state": visual_context,
+                "profile_fields": json_safe(self.visual.profile_fields),
+                "raw_visual": json_safe(self.visual.raw),
+                "visual_parse_warnings": list(self.visual.parse_warnings),
                 "player_state": self.visual.player_state,
                 "notable_event": self.visual.notable_event,
                 "recent_game_events": list(self.recent_game_events)[-5:],
@@ -450,9 +472,33 @@ class RuntimeState:
             "player_state",
             "notable_event",
             "urgency",
+            "confidence",
             "short_caption",
+            "profile_fields",
+            "raw",
+            "parse_warnings",
+            "request_reason",
+            "frame_id",
+            "vlm_duration_seconds",
         }
-        profile_fields = {key: value for key, value in payload.items() if key not in known_keys}
+
+        explicit_profile_fields = payload.get("profile_fields", {})
+        if not isinstance(explicit_profile_fields, dict):
+            explicit_profile_fields = {}
+
+        extra_fields = {key: value for key, value in payload.items() if key not in known_keys}
+        profile_fields = {**explicit_profile_fields, **extra_fields}
+
+        confidence = str(payload.get("confidence", enum_value(event.confidence)) or enum_value(event.confidence))
+        parse_warnings = payload.get("parse_warnings", [])
+        if isinstance(parse_warnings, str):
+            parse_warnings = [parse_warnings]
+        elif not isinstance(parse_warnings, list):
+            parse_warnings = []
+
+        raw_visual = payload.get("raw", {})
+        if not isinstance(raw_visual, dict):
+            raw_visual = {"raw": raw_visual}
 
         self.visual = VisualState(
             visible_app_or_game=str(payload.get("visible_app_or_game", "unknown")),
@@ -462,9 +508,14 @@ class RuntimeState:
             player_state=str(payload.get("player_state", "unknown")),
             notable_event=str(payload.get("notable_event", UniversalGameEvent.NONE.value)),
             urgency=int(payload.get("urgency", int(event.priority)) or int(event.priority)),
-            confidence=str(enum_value(event.confidence)),
+            confidence=confidence,
             short_caption=str(payload.get("short_caption", "")),
             profile_fields=profile_fields,
+            raw=raw_visual,
+            parse_warnings=[str(item) for item in parse_warnings],
+            request_reason=str(payload.get("request_reason", "")),
+            frame_id=str(payload.get("frame_id", "")),
+            vlm_duration_seconds=float(payload.get("vlm_duration_seconds", 0.0) or 0.0),
             source=event.source,
             updated_at=event.created_at,
             event_id=event.event_id,

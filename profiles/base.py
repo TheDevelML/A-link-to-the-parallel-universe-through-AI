@@ -453,6 +453,7 @@ def _context_text(context: Dict[str, Any]) -> str:
         "short_caption",
         "activity",
         "player_state",
+        "notable_event",
         "last_user_text",
     ):
         value = context.get(key)
@@ -465,12 +466,36 @@ def _context_text(context: Dict[str, Any]) -> str:
     elif visible_text:
         parts.append(str(visible_text))
 
+    # RuntimeState now carries visual_context/profile_fields/raw_visual. Include
+    # nested text so profile detection and event mapping can use salvaged VLM
+    # details instead of only the flattened universal fields.
+    for nested_key in ("visual_context", "latest_visual_state", "profile_fields", "raw", "raw_visual"):
+        nested = context.get(nested_key)
+        if isinstance(nested, dict):
+            parts.extend(_flatten_text_values(nested, limit=80))
+        elif nested:
+            parts.append(str(nested))
+
     recent_game_events = context.get("recent_game_events")
     if isinstance(recent_game_events, list):
         for event in recent_game_events[-5:]:
             parts.append(str(event))
 
     return "\n".join(parts).lower()
+
+
+def _flatten_text_values(value: Any, limit: int = 80) -> List[str]:
+    parts: List[str] = []
+    stack: List[Any] = [value]
+    while stack and len(parts) < limit:
+        item = stack.pop()
+        if isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, (list, tuple, set)):
+            stack.extend(item)
+        elif item not in (None, ""):
+            parts.append(str(item))
+    return parts
 
 
 def _compile_corrections(corrections: Dict[str, str]) -> List[tuple[re.Pattern[str], str]]:

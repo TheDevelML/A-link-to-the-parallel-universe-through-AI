@@ -44,7 +44,7 @@ class VLMClientSettings:
     url: str = "http://localhost:11434/v1/chat/completions"
     model: str = "qwen2.5vl:7b"
     timeout_seconds: float = 60.0
-    max_tokens: int = 180
+    max_tokens: int = 420
     temperature: float = 0.1
     structured_output_required: bool = True
     hardware_target: str = "auto"
@@ -228,6 +228,8 @@ class VLMClient:
                 event=result.notable_event,
                 confidence=result.confidence,
                 caption=result.short_caption,
+                visible_text_count=len(result.visible_text),
+                profile_field_keys=list(result.profile_fields.keys())[:12],
             )
             self._log_latency("vlm_request", timer, response=vlm_response.to_dict())
             return vlm_response
